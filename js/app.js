@@ -239,7 +239,7 @@
     if (S.custom.length >= 6) { toast('Можна додати до 6 своїх фарб'); return; }
     var used = S.sel.map(function (s) { return paint(s.id); }).concat(S.custom);
     var pick = K.pickCustomColor(used);
-    var p = { id: 'c' + Date.now().toString(36), name: name, color: pick.color, aur: pick.aur.slice() };
+    var p = { id: 'c' + Date.now().toString(36), name: name, color: pick.color };
     S.custom.push(p);
     if (S.sel.length < 4) S.sel.push({ id: p.id, amount: 2 });
     else toast('Фарбу додано. Максимум 4 фарби — зніми якусь, щоб обрати її');

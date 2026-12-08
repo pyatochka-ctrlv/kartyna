@@ -9,44 +9,55 @@
   var VS_RIB = [
     'precision highp float;',
     'attribute vec2 a_base; attribute vec3 a_suv;',
-    'uniform float u_time,u_height,u_seed,u_aspect,u_grow;',
-    'varying vec3 v_suv;',
+    'uniform float u_time,u_height,u_seed,u_aspect,u_grow,u_speed,u_resy;',
+    'uniform vec4 u_fold;',
+    'varying vec3 v_suv; varying float v_fold; varying float v_taper; varying float v_hpx;',
     'void main(){',
-    ' float s=a_suv.x, v=a_suv.z, t=u_time;',
+    ' float s=a_suv.x, u=a_suv.y, v=a_suv.z, t=u_time*u_speed;',
     ' vec2 b=a_base;',
     ' b.x += 0.006*sin(s*4.0+t*0.29+u_seed)/u_aspect;',
-    ' b.y += 0.010*sin(s*5.0+t*0.33+u_seed*6.0)+0.006*sin(s*11.0-t*0.47+u_seed*3.0);',
+    ' b.y += 0.012*sin(s*4.3+t*0.31+u_seed*6.0)+0.007*sin(s*9.7-t*0.43+u_seed*3.0);',
+    ' float q1=(u-u_fold.x)/u_fold.z; float q2=(u-u_fold.y)/u_fold.z;',
+    ' float fold=exp(-q1*q1)+0.7*exp(-q2*q2);',
+    ' b.y += u_fold.w*fold*(0.6+0.4*sin(t*0.37+u_seed*4.0));',
+    ' b.x += u_fold.w*0.9*fold*cos(t*0.29+u_seed)/u_aspect;',
+    ' float taper=smoothstep(0.0,0.18,u)*(1.0-smoothstep(0.82,1.0,u));',
     ' float g=u_grow*u_grow*(3.0-2.0*u_grow);',
-    ' float h=u_height*mix(0.12,1.0,g);',
+    ' float hm=0.82+0.22*sin(s*2.7+t*0.12+u_seed)+0.12*sin(s*6.1-t*0.09+u_seed*2.0);',
+    ' float h=u_height*mix(0.12,1.0,g)*hm*mix(0.15,1.0,taper);',
     ' vec2 p=b+vec2(v*h*0.14*sin(s*3.0+t*0.21+u_seed*2.0)/u_aspect, -v*h);',
-    ' v_suv=a_suv;',
+    ' v_suv=a_suv; v_fold=fold; v_taper=taper; v_hpx=h*u_resy;',
     ' gl_Position=vec4(p.x*2.0-1.0, 1.0-p.y*2.0, 0.0, 1.0);',
     '}'
   ].join('\n');
 
+  // Завіса: різкий край знизу, яскраві нижні 10–15 %, вгору — вузькі промені, що згасають
   var FS_RIB = PREC + [
-    'varying vec3 v_suv;',
-    'uniform vec3 u_col; uniform float u_int,u_band,u_seed,u_time,u_grow,u_detail,u_out;',
+    'varying vec3 v_suv; varying float v_fold; varying float v_taper; varying float v_hpx;',
+    'uniform vec3 u_col; uniform float u_int,u_seed,u_time,u_grow,u_detail,u_out,u_speed;',
     'float h11(float n){return fract(sin(n*12.9898+u_seed*7.13)*43758.5453);}',
     'float n11(float x){float i=floor(x);float f=fract(x);f=f*f*(3.0-2.0*f);return mix(h11(i),h11(i+1.0),f);}',
     'void main(){',
-    ' float s=v_suv.x, u=v_suv.y, v=v_suv.z, t=u_time;',
-    ' float r=n11(s*22.0+t*0.25)*0.5+n11(s*57.0-t*0.4)*0.3*(0.4+0.6*u_detail)+n11(s*7.0+t*0.12)*0.45;',
-    ' r=smoothstep(0.3,1.05,r);',
-    ' float pulse=0.82+0.18*sin(t*0.8+s*3.0+u_seed*5.0);',
+    ' float s=v_suv.x, u=v_suv.y, v=v_suv.z, t=u_time*u_speed;',
+    ' float r1=n11(s*90.0+t*0.35);',
+    ' float r2=n11(s*190.0-t*0.6+u_seed*3.0);',
+    ' float r3=n11(s*14.0+t*0.15+u_seed);',
+    ' float rays=r1*0.55+r2*0.45*(0.4+0.6*u_detail);',
+    ' rays=smoothstep(0.22,0.9,rays); rays*=rays;',
+    ' float flick=0.82+0.18*sin(u_time*2.1+floor(s*90.0+t*0.35)*1.7);',
     ' float up=max(v,0.0);',
-    ' float top=mix(0.45,1.0,r);',
-    ' float cur=exp(-up*2.4/top)*(1.0-smoothstep(top*0.5,top,up));',
-    ' cur*=mix(0.28,1.0,r)*pulse*smoothstep(-0.06,0.01,v);',
-    ' float bq=(v-0.02)/u_band; float band=exp(-bq*bq);',
-    ' float vq=min(v,0.0)/0.06; float below=exp(-vq*vq)*step(v,0.0);',
-    ' float ends=smoothstep(0.0,0.1,u)*smoothstep(1.0,0.9,u);',
+    ' float top=mix(0.35,1.0,r3*0.55+rays*0.45);',
+    ' float col_=1.0-smoothstep(0.0,top,up); col_*=col_;',
+    ' float raysT=mix(0.1,1.0,rays)*flick*col_;',
+    ' float lower=exp(-up/0.11);',
+    ' float dpx=max(-v,0.0)*v_hpx;',
+    ' float below=exp(-dpx*dpx/30.0);',
+    ' float lenMod=0.65+0.7*n11(s*2.2+t*0.05+u_seed*5.0);',
     ' float rv=1.0-smoothstep(u_grow*0.62-0.08,u_grow*0.62+0.02,abs(u-0.5));',
-    ' vec3 low=mix(u_col,vec3(1.0),0.4);',
-    ' vec3 col=mix(low,u_col,smoothstep(0.0,0.18,up));',
-    ' vec3 c=col*cur*0.42+low*band*(0.5+0.2*r)+low*below*0.18;',
     ' float g=u_grow*u_grow*(3.0-2.0*u_grow);',
-    ' gl_FragColor=vec4(c*u_int*ends*rv*g*u_out,1.0);',
+    ' float I=(0.6*lower*(0.75+0.25*rays)+0.6*raysT)*below*lenMod*(1.0+0.6*v_fold)*v_taper*rv*g;',
+    ' vec3 c=mix(u_col*1.18,u_col,smoothstep(0.0,0.14,up));',
+    ' gl_FragColor=vec4(c*I*u_int*u_out,1.0);',
     '}'
   ].join('\n');
 
@@ -113,17 +124,18 @@
     ' c=mix(c,vec3(0.06,0.08,0.17)+bl*0.12,smoothstep(r.r-aa,r.r+aa,p.y));',
     ' c=mix(c,vec3(0.03,0.04,0.095)+bl*0.05,smoothstep(r.g-aa,r.g+aa,p.y));',
     ' float inN=smoothstep(r.b-aa,r.b+aa,p.y);',
-    ' vec3 rimc=texture2D(u_bloom,vec2(p.x,1.0-(r.b-0.07))).rgb*u_inv;',
+    ' vec3 rimc=texture2D(u_bloom,vec2(p.x,1.0-(r.b-0.07))).rgb*u_inv*0.55;',
     ' float rim=exp(-max(p.y-r.b,0.0)*u_res.y/(3.5*u_px));',
     ' c=mix(c,vec3(0.008,0.01,0.022)+rimc*rim*1.1,inN);',
     ' return c;',
     '}',
+    'vec3 glow(vec3 b){float m=max(b.r,max(b.g,b.b));return b*max(m-0.18,0.0)/max(m,0.001);}',
     'void main(){',
     ' vec2 p=vec2(v_uv.x,1.0-v_uv.y);',
     ' vec3 c;',
     ' if(p.y<u_hz){',
     '  vec3 au=texture2D(u_aur,v_uv).rgb*u_inv; vec3 bl=texture2D(u_bloom,v_uv).rgb*u_inv;',
-    '  c=sky(p,0.0)+au+bl*0.55;',
+    '  c=sky(p,0.0)+au+glow(bl)*0.38;',
     '  c=mtns(p,c,bl);',
     ' } else {',
     '  float d=p.y-u_hz; float k=d/(1.0-u_hz); float css=u_res.y/u_px;',
@@ -132,14 +144,17 @@
     '  vec2 rp=vec2(p.x+(w1*0.6+w2*0.4)*0.0028*(0.3+k*2.5), u_hz-d*0.98+w2*0.0012*k);',
     '  rp.y=max(rp.y,0.0);',
     '  vec2 rt=vec2(rp.x,1.0-rp.y);',
-    '  vec3 au=texture2D(u_aur,rt).rgb*u_inv; vec3 bl=texture2D(u_bloom,rt).rgb*u_inv;',
-    '  vec3 rc=sky(rp,1.0)+mix(au,bl*1.6,0.6)+bl*0.6;',
+    '  vec3 bl=texture2D(u_bloom,rt).rgb*u_inv;',
+    '  vec2 ra=vec2(rp.x,1.0-max(u_hz-d*2.1,0.02));',
+    '  vec3 au=texture2D(u_aur,ra).rgb*u_inv; vec3 ab=texture2D(u_bloom,ra).rgb*u_inv;',
+    '  vec3 rc=sky(rp,1.0)*0.85+mix(au,ab,0.45)*1.3;',
     '  rc=mtns(rp,rc,bl);',
     '  vec3 water=mix(vec3(0.03,0.05,0.12),vec3(0.008,0.012,0.03),k);',
-    '  c=water+rc*0.42*(1.0-k*0.3);',
+    '  c=water+rc*0.4*(1.0-k*0.25);',
     '  c+=vec3(0.5,0.6,0.8)*0.05*exp(-d*css/2.0);',
     ' }',
-    ' c=mix(c,0.75+0.25*(1.0-exp(-(c-0.75)/0.25)),step(0.75,c));',
+    ' float mx=max(c.r,max(c.g,c.b));',
+    ' if(mx>0.8){ c*=(0.8+0.2*(1.0-exp(-(mx-0.8)/0.2)))/mx; }',
     ' c+=(h21(gl_FragCoord.xy+fract(u_time))-0.5)/255.0;',
     ' gl_FragColor=vec4(c,1.0);',
     '}'
@@ -314,7 +329,7 @@
           data[o++] = r.pts[2 * i + 1];
           data[o++] = r.s[i];
           data[o++] = u;
-          data[o++] = k === 0 ? -0.2 : 1.0;
+          data[o++] = k === 0 ? -0.12 : 1.0;
         }
       }
     });
@@ -354,6 +369,7 @@
       gl.uniform1f(U.u_aspect, aspect);
       gl.uniform1f(U.u_detail, q.detail);
       gl.uniform1f(U.u_out, out);
+      gl.uniform1f(U.u_resy, this.H / this.px);
       for (i = 0; i < this.ribbons.length; i++) {
         var r = this.ribbons[i], g = grows ? grows[i] : 1;
         if (g === undefined) g = 1;
@@ -363,7 +379,8 @@
         gl.uniform1f(U.u_seed, r.seed);
         gl.uniform3f(U.u_col, r.col[0], r.col[1], r.col[2]);
         gl.uniform1f(U.u_int, r.intensity);
-        gl.uniform1f(U.u_band, r.band);
+        gl.uniform1f(U.u_speed, r.speed);
+        gl.uniform4f(U.u_fold, r.fold[0], r.fold[1], r.fold[2], r.fold[3]);
         gl.drawArrays(gl.TRIANGLE_STRIP, r.first, r.count);
       }
       gl.disable(gl.BLEND);

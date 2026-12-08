@@ -25,31 +25,40 @@
 
   K.GROUPS = ['Основні', 'Складні неприємні', 'Складні приємні'];
 
-  // aur: колір для сяйва [відтінок, насиченість, світлість] — висвітлена й насичена версія
+  // aur: [відтінок, насиченість, світлість] — лише для темних фарб (образа, страх, сум, заздрість),
+  // які на нічному небі зникли б. Світлі й яскраві фарби світяться своїм справжнім кольором.
   K.PAINTS = [
-    { id: 'joy', name: 'радість', color: '#FFE14D', g: 0, aur: [52, 1.0, 0.64] },
-    { id: 'sad', name: 'сум', color: '#2456C9', g: 0, aur: [222, 0.92, 0.62] },
-    { id: 'anger', name: 'злість', color: '#E8352B', g: 0, aur: [4, 0.95, 0.6] },
-    { id: 'fear', name: 'страх', color: '#4B2580', g: 0, aur: [268, 0.85, 0.66] },
-    { id: 'hurt', name: 'образа', color: '#8A1538', g: 1, aur: [343, 0.82, 0.6] },
-    { id: 'envy', name: 'заздрість', color: '#1F7A3A', g: 1, aur: [138, 0.78, 0.6] },
-    { id: 'shame', name: 'сором', color: '#E0287D', g: 1, aur: [327, 0.95, 0.67] },
-    { id: 'disap', name: 'розчарування', color: '#A9BCD0', g: 1, aur: [211, 0.45, 0.7] },
-    { id: 'pride', name: 'гордість', color: '#B8860B', g: 2, aur: [42, 0.8, 0.6] },
-    { id: 'grat', name: 'вдячність', color: '#FFB99A', g: 2, aur: [18, 0.95, 0.7] },
-    { id: 'relief', name: 'полегшення', color: '#9BEADF', g: 2, aur: [172, 0.72, 0.64] },
-    { id: 'excite', name: 'захоплення', color: '#FF8A1E', g: 2, aur: [28, 1.0, 0.6] }
+    { id: 'joy', name: 'радість', color: '#FFE14D', g: 0 },
+    { id: 'sad', name: 'сум', color: '#2456C9', g: 0, aur: [222, 0.74, 0.56] },
+    { id: 'anger', name: 'злість', color: '#E8352B', g: 0 },
+    { id: 'fear', name: 'страх', color: '#4B2580', g: 0, aur: [267, 0.62, 0.58] },
+    { id: 'hurt', name: 'образа', color: '#8A1538', g: 1, aur: [350, 0.66, 0.44] },
+    { id: 'envy', name: 'заздрість', color: '#1F7A3A', g: 1, aur: [138, 0.6, 0.48] },
+    { id: 'shame', name: 'сором', color: '#E0287D', g: 1 },
+    { id: 'disap', name: 'розчарування', color: '#A9BCD0', g: 1 },
+    { id: 'pride', name: 'гордість', color: '#B8860B', g: 2 },
+    { id: 'grat', name: 'вдячність', color: '#FFB99A', g: 2 },
+    { id: 'relief', name: 'полегшення', color: '#9BEADF', g: 2 },
+    { id: 'excite', name: 'захоплення', color: '#FF8A1E', g: 2 }
   ];
 
   // Вільні яскраві відтінки для «своєї фарби»
   K.CUSTOM_POOL = [
-    { color: '#7CFF4F', aur: [100, 0.95, 0.62] },
-    { color: '#00D9FF', aur: [190, 1.0, 0.6] },
-    { color: '#C77DFF', aur: [280, 0.95, 0.7] },
-    { color: '#FF5EC4', aur: [318, 1.0, 0.68] },
-    { color: '#3DFFB0', aur: [155, 1.0, 0.6] },
-    { color: '#F2FF5E', aur: [66, 1.0, 0.65] }
+    { color: '#7CFF4F' }, { color: '#00D9FF' }, { color: '#C77DFF' },
+    { color: '#FF5EC4' }, { color: '#3DFFB0' }, { color: '#F2FF5E' }
   ];
+
+  function hex2rgb(h) {
+    h = h.replace('#', '');
+    return [parseInt(h.slice(0, 2), 16) / 255, parseInt(h.slice(2, 4), 16) / 255, parseInt(h.slice(4, 6), 16) / 255];
+  }
+  function hueOf(rgb) {
+    var r = rgb[0], g = rgb[1], b = rgb[2], mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+    if (!d) return 0;
+    var h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    return (h * 60 + 360) % 360;
+  }
+  K.hex2rgb = hex2rgb;
 
   K.getPaint = function (id, custom) {
     for (var i = 0; i < K.PAINTS.length; i++) if (K.PAINTS[i].id === id) return K.PAINTS[i];
@@ -57,27 +66,28 @@
     return null;
   };
   K.aurRgb = function (p) {
-    if (!p._rgb) p._rgb = hsl2rgb(p.aur[0], p.aur[1], p.aur[2]);
+    if (!p._rgb) p._rgb = p.aur ? hsl2rgb(p.aur[0], p.aur[1], p.aur[2]) : hex2rgb(p.color);
     return p._rgb;
   };
   K.aurHex = function (p) {
     if (!p._hex) p._hex = toHex(K.aurRgb(p));
     return p._hex;
   };
-  // Компенсація яскравості: сині й фіолетові на око темніші за жовті
+  K.hueOf = function (p) { return hueOf(p.aur ? hsl2rgb(p.aur[0], p.aur[1], p.aur[2]) : hex2rgb(p.color)); };
+  // Легке вирівнювання яскравості: сині й фіолетові на око темніші за жовті
   K.lumComp = function (p) {
     var c = K.aurRgb(p);
     var lum = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
-    return Math.max(0.8, Math.min(1.55, 0.58 / Math.max(lum, 0.05)));
+    return Math.max(0.85, Math.min(1.35, 0.5 / Math.max(lum, 0.05)));
   };
 
   K.pickCustomColor = function (usedPaints) {
     var best = K.CUSTOM_POOL[0], bestD = -1;
     K.CUSTOM_POOL.forEach(function (c) {
-      var d = 999;
+      var d = 999, hc = hueOf(hex2rgb(c.color));
       usedPaints.forEach(function (p) {
         if (!p) return;
-        var dh = Math.abs(c.aur[0] - p.aur[0]) % 360;
+        var dh = Math.abs(hc - K.hueOf(p)) % 360;
         if (dh > 180) dh = 360 - dh;
         if (p.color && p.color.toUpperCase() === c.color) dh = -1;
         d = Math.min(d, dh);
@@ -311,19 +321,23 @@
     rank.forEach(function (r) { info[r.id] = r; });
     var topId = rank.length ? rank[0].id : null;
     var ribbons = [];
+    // чим більше стрічок, тим тьмяніша кожна (1–2 лінії — без змін)
+    var norm = Math.min(1, Math.sqrt(2 / Math.max(1, strokes.length)));
     strokes.forEach(function (st, idx) {
       var p = getPaint(st.p), r = info[st.p];
       if (!p || !r) return;
       var fit = K.fitStroke(st.pts, aspect);
       var top = st.p === topId, a = r.amount;
-      var damp = 1 / (1 + 0.16 * Math.max(0, r.lines - 1));
+      var rnd = K.rand(1000 + idx * 7919);
       ribbons.push({
         pts: fit.pts, s: fit.s,
         col: K.aurRgb(p),
         height: top ? 0.4 : [0.25, 0.29, 0.33][a - 1],
-        intensity: (top ? 1.45 : [0.7, 0.85, 1.0][a - 1]) * K.lumComp(p) * damp,
-        band: top ? 0.05 : [0.03, 0.035, 0.04][a - 1],
-        seed: ((idx * 0.618034) % 1) * 10 + 1,
+        intensity: (top ? 1.3 : [0.66, 0.8, 0.94][a - 1]) * K.lumComp(p) * norm,
+        seed: rnd() * 10 + 1,
+        speed: 0.65 + rnd() * 0.7,
+        // складки завіси: два центри вздовж стрічки, ширина, сила
+        fold: [0.22 + rnd() * 0.2, 0.58 + rnd() * 0.22, 0.045 + rnd() * 0.03, (0.012 + rnd() * 0.016) * (rnd() < 0.8 ? 1 : 0.3)],
         top: top, paint: st.p
       });
     });
@@ -332,11 +346,23 @@
     return { ribbons: ribbons, topId: topId, rank: rank };
   };
 
-  // Колишеться так само у WebGL і в 2D
-  K.wobble = function (x, y, s, t, seed, aspect) {
-    return [
-      x + (0.006 * Math.sin(s * 4.0 + t * 0.29 + seed)) / aspect,
-      y + 0.010 * Math.sin(s * 5.0 + t * 0.33 + seed * 6.0) + 0.006 * Math.sin(s * 11.0 - t * 0.47 + seed * 3.0)
-    ];
+  function sstep(a, b, x) { var t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+  K.sstep = sstep;
+  // Точка стрічки в момент t — так само, як у вершинному шейдері WebGL
+  // повертає [x, y, висота завіси (частка висоти картини), звуження на кінцях, складка]
+  K.ribbonPoint = function (r, i, t0, aspect, grow) {
+    var M = K.M, u = i / (M - 1), s = r.s[i], t = t0 * r.speed, sd = r.seed, f = r.fold;
+    var x = r.pts[2 * i], y = r.pts[2 * i + 1];
+    x += (0.006 * Math.sin(s * 4.0 + t * 0.29 + sd)) / aspect;
+    y += 0.012 * Math.sin(s * 4.3 + t * 0.31 + sd * 6.0) + 0.007 * Math.sin(s * 9.7 - t * 0.43 + sd * 3.0);
+    var q1 = (u - f[0]) / f[2], q2 = (u - f[1]) / f[2];
+    var fold = Math.exp(-q1 * q1) + 0.7 * Math.exp(-q2 * q2);
+    y += f[3] * fold * (0.6 + 0.4 * Math.sin(t * 0.37 + sd * 4.0));
+    x += (f[3] * 0.9 * fold * Math.cos(t * 0.29 + sd)) / aspect;
+    var taper = sstep(0, 0.18, u) * (1 - sstep(0.82, 1, u));
+    var g = sstep(0, 1, grow);
+    var hm = 0.82 + 0.22 * Math.sin(s * 2.7 + t * 0.12 + sd) + 0.12 * Math.sin(s * 6.1 - t * 0.09 + sd * 2.0);
+    var h = r.height * (0.12 + 0.88 * g) * hm * (0.15 + 0.85 * taper);
+    return [x, y, h, taper, fold];
   };
 })();
