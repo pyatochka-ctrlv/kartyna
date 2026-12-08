@@ -11,53 +11,53 @@
     'attribute vec2 a_base; attribute vec3 a_suv;',
     'uniform float u_time,u_height,u_seed,u_aspect,u_grow,u_speed,u_resy;',
     'uniform vec4 u_fold;',
-    'varying vec3 v_suv; varying float v_fold; varying float v_taper; varying float v_hpx;',
+    'varying vec3 v_suv; varying float v_taper; varying float v_dpx;',
     'void main(){',
     ' float s=a_suv.x, u=a_suv.y, v=a_suv.z, t=u_time*u_speed;',
     ' vec2 b=a_base;',
     ' b.x += 0.006*sin(s*4.0+t*0.29+u_seed)/u_aspect;',
     ' b.y += 0.012*sin(s*4.3+t*0.31+u_seed*6.0)+0.007*sin(s*9.7-t*0.43+u_seed*3.0);',
     ' float q1=(u-u_fold.x)/u_fold.z; float q2=(u-u_fold.y)/u_fold.z;',
-    ' float fold=exp(-q1*q1)+0.7*exp(-q2*q2);',
-    ' b.y += u_fold.w*fold*(0.6+0.4*sin(t*0.37+u_seed*4.0));',
-    ' b.x += u_fold.w*0.9*fold*cos(t*0.29+u_seed)/u_aspect;',
+    ' b.y += u_fold.w*(exp(-q1*q1)+0.7*exp(-q2*q2))*(0.6+0.4*sin(t*0.37+u_seed*4.0));',
     ' float taper=smoothstep(0.0,0.18,u)*(1.0-smoothstep(0.82,1.0,u));',
     ' float g=u_grow*u_grow*(3.0-2.0*u_grow);',
-    ' float hm=0.82+0.22*sin(s*2.7+t*0.12+u_seed)+0.12*sin(s*6.1-t*0.09+u_seed*2.0);',
-    ' float h=u_height*mix(0.12,1.0,g)*hm*mix(0.15,1.0,taper);',
-    ' vec2 p=b+vec2(v*h*0.14*sin(s*3.0+t*0.21+u_seed*2.0)/u_aspect, -v*h);',
-    ' v_suv=a_suv; v_fold=fold; v_taper=taper; v_hpx=h*u_resy;',
+    ' float hm=0.85+0.18*sin(s*2.7+t*0.12+u_seed)+0.1*sin(s*6.1-t*0.09+u_seed*2.0);',
+    ' float h=u_height*mix(0.12,1.0,g)*hm*mix(0.2,1.0,taper);',
+    ' vec2 p=b+vec2(max(v,0.0)*h*0.12*sin(s*3.0+t*0.21+u_seed*2.0)/u_aspect, -v*h);',
+    ' v_suv=a_suv; v_taper=taper; v_dpx=-v*h*u_resy;',
     ' gl_Position=vec4(p.x*2.0-1.0, 1.0-p.y*2.0, 0.0, 1.0);',
     '}'
   ].join('\n');
 
-  // Завіса: різкий край знизу, яскраві нижні 10–15 %, вгору — вузькі промені, що згасають
+  // М'яка світна стрічка: яскравіший низ, ореол навколо, рідкі широкі розмиті промені
   var FS_RIB = PREC + [
-    'varying vec3 v_suv; varying float v_fold; varying float v_taper; varying float v_hpx;',
-    'uniform vec3 u_col; uniform float u_int,u_seed,u_time,u_grow,u_detail,u_out,u_speed;',
+    'varying vec3 v_suv; varying float v_taper; varying float v_dpx;',
+    'uniform vec3 u_col; uniform float u_int,u_seed,u_time,u_grow,u_detail,u_out,u_speed,u_rayf,u_thick;',
     'float h11(float n){return fract(sin(n*12.9898+u_seed*7.13)*43758.5453);}',
     'float n11(float x){float i=floor(x);float f=fract(x);f=f*f*(3.0-2.0*f);return mix(h11(i),h11(i+1.0),f);}',
     'void main(){',
     ' float s=v_suv.x, u=v_suv.y, v=v_suv.z, t=u_time*u_speed;',
-    ' float r1=n11(s*90.0+t*0.35);',
-    ' float r2=n11(s*190.0-t*0.6+u_seed*3.0);',
-    ' float r3=n11(s*14.0+t*0.15+u_seed);',
-    ' float rays=r1*0.55+r2*0.45*(0.4+0.6*u_detail);',
-    ' rays=smoothstep(0.22,0.9,rays); rays*=rays;',
-    ' float flick=0.82+0.18*sin(u_time*2.1+floor(s*90.0+t*0.35)*1.7);',
+    // рідкі широкі промені (~1 на 60 px), плавні, повільно пливуть
+    ' float rA=n11(s*u_rayf+t*0.16);',
+    ' float rB=n11(s*u_rayf*0.43-t*0.1+3.0);',
+    ' float rays=smoothstep(0.2,0.95,rA*0.65+rB*0.35);',
+    ' float shim=0.9+0.1*sin(u_time*1.1+s*6.0+u_seed);',
     ' float up=max(v,0.0);',
-    ' float top=mix(0.35,1.0,r3*0.55+rays*0.45);',
-    ' float col_=1.0-smoothstep(0.0,top,up); col_*=col_;',
-    ' float raysT=mix(0.1,1.0,rays)*flick*col_;',
-    ' float lower=exp(-up/0.11);',
-    ' float dpx=max(-v,0.0)*v_hpx;',
-    ' float below=exp(-dpx*dpx/30.0);',
-    ' float lenMod=0.65+0.7*n11(s*2.2+t*0.05+u_seed*5.0);',
+    ' float top=mix(0.55,1.0,rays);',
+    ' float body=exp(-up*2.0/top)*(1.0-smoothstep(top*0.4,top,up));',
+    ' body*=(0.6+0.4*rays)*shim;',
+    ' float edge=exp(-up/(0.08*u_thick));',
+    ' float dpx=max(v_dpx,0.0);',
+    ' float sq=dpx/(11.0*u_thick);',
+    ' float below=exp(-sq*sq);',
+    ' float halo=exp(-dpx/(22.0*u_thick));',
+    ' float aI=0.6*edge+0.6*body+0.08*(1.0-smoothstep(0.0,0.6,up));',
+    ' float I=v>=0.0 ? aI : aI*(0.85*below+0.15*halo);',
+    ' I*=0.8+0.2*n11(s*2.2+t*0.05+u_seed*5.0);',
     ' float rv=1.0-smoothstep(u_grow*0.62-0.08,u_grow*0.62+0.02,abs(u-0.5));',
     ' float g=u_grow*u_grow*(3.0-2.0*u_grow);',
-    ' float I=(0.6*lower*(0.75+0.25*rays)+0.6*raysT)*below*lenMod*(1.0+0.6*v_fold)*v_taper*rv*g;',
-    ' vec3 c=mix(u_col*1.18,u_col,smoothstep(0.0,0.14,up));',
-    ' gl_FragColor=vec4(c*I*u_int*u_out,1.0);',
+    ' vec3 c=mix(u_col*1.15,u_col,smoothstep(0.0,0.2,up));',
+    ' gl_FragColor=vec4(c*I*u_int*v_taper*rv*g*u_out,1.0);',
     '}'
   ].join('\n');
 
@@ -129,13 +129,13 @@
     ' c=mix(c,vec3(0.008,0.01,0.022)+rimc*rim*1.1,inN);',
     ' return c;',
     '}',
-    'vec3 glow(vec3 b){float m=max(b.r,max(b.g,b.b));return b*max(m-0.18,0.0)/max(m,0.001);}',
+    'vec3 glow(vec3 b){float m=max(b.r,max(b.g,b.b));return b*max(m-0.04,0.0)/max(m,0.001);}',
     'void main(){',
     ' vec2 p=vec2(v_uv.x,1.0-v_uv.y);',
     ' vec3 c;',
     ' if(p.y<u_hz){',
     '  vec3 au=texture2D(u_aur,v_uv).rgb*u_inv; vec3 bl=texture2D(u_bloom,v_uv).rgb*u_inv;',
-    '  c=sky(p,0.0)+au+glow(bl)*0.38;',
+    '  c=sky(p,0.0)+au+glow(bl)*0.58;',
     '  c=mtns(p,c,bl);',
     ' } else {',
     '  float d=p.y-u_hz; float k=d/(1.0-u_hz); float css=u_res.y/u_px;',
@@ -147,10 +147,10 @@
     '  vec3 bl=texture2D(u_bloom,rt).rgb*u_inv;',
     '  vec2 ra=vec2(rp.x,1.0-max(u_hz-d*2.1,0.02));',
     '  vec3 au=texture2D(u_aur,ra).rgb*u_inv; vec3 ab=texture2D(u_bloom,ra).rgb*u_inv;',
-    '  vec3 rc=sky(rp,1.0)*0.85+mix(au,ab,0.45)*1.3;',
-    '  rc=mtns(rp,rc,bl);',
+    '  vec3 ar=mix(au,ab,0.55)*1.25;',
+    '  vec3 rc=mtns(rp,sky(rp,1.0)*0.85+ar,bl);',
     '  vec3 water=mix(vec3(0.03,0.05,0.12),vec3(0.008,0.012,0.03),k);',
-    '  c=water+rc*0.4*(1.0-k*0.25);',
+    '  c=water+rc*0.4*(1.0-k*0.2)+ar*0.14;',
     '  c+=vec3(0.5,0.6,0.8)*0.05*exp(-d*css/2.0);',
     ' }',
     ' float mx=max(c.r,max(c.g,c.b));',
@@ -329,7 +329,7 @@
           data[o++] = r.pts[2 * i + 1];
           data[o++] = r.s[i];
           data[o++] = u;
-          data[o++] = k === 0 ? -0.12 : 1.0;
+          data[o++] = k === 0 ? -0.4 : 1.0;
         }
       }
     });
@@ -370,6 +370,7 @@
       gl.uniform1f(U.u_detail, q.detail);
       gl.uniform1f(U.u_out, out);
       gl.uniform1f(U.u_resy, this.H / this.px);
+      gl.uniform1f(U.u_rayf, this.H / this.px / 60);
       for (i = 0; i < this.ribbons.length; i++) {
         var r = this.ribbons[i], g = grows ? grows[i] : 1;
         if (g === undefined) g = 1;
@@ -381,6 +382,7 @@
         gl.uniform1f(U.u_int, r.intensity);
         gl.uniform1f(U.u_speed, r.speed);
         gl.uniform4f(U.u_fold, r.fold[0], r.fold[1], r.fold[2], r.fold[3]);
+        gl.uniform1f(U.u_thick, r.thick || 1);
         gl.drawArrays(gl.TRIANGLE_STRIP, r.first, r.count);
       }
       gl.disable(gl.BLEND);

@@ -316,30 +316,91 @@
     return arr;
   };
 
-  K.buildRibbons = function (strokes, sel, getPaint, aspect) {
+  // y кривої в точці x (згладжені криві йдуть зліва направо)
+  function yAt(pts, x) {
+    var n = pts.length / 2;
+    if (x <= pts[0]) return pts[1];
+    for (var i = 1; i < n; i++) {
+      if (pts[2 * i] >= x) {
+        var x0 = pts[2 * i - 2], x1 = pts[2 * i], f = x1 > x0 ? (x - x0) / (x1 - x0) : 0;
+        return pts[2 * i - 1] + (pts[2 * i + 1] - pts[2 * i - 1]) * f;
+      }
+    }
+    return pts[2 * n - 1];
+  }
+  function arc(pts, aspect) {
+    var s = new Float32Array(M), acc = 0;
+    for (var i = 1; i < M; i++) {
+      var dx = (pts[2 * i] - pts[2 * i - 2]) * aspect, dy = pts[2 * i + 1] - pts[2 * i - 1];
+      acc += Math.sqrt(dx * dx + dy * dy);
+      s[i] = acc;
+    }
+    return s;
+  }
+  // Лінії однієї фарби ближче ~40 px зливаються в одну ширшу стрічку
+  function mergeClose(fits, aspect, cssH) {
+    var lim = 40 / Math.max(200, cssH || 700), merged = true;
+    fits = fits.map(function (f) { return { pts: f.pts, n: 1 }; });
+    while (merged) {
+      merged = false;
+      for (var i = 0; i < fits.length && !merged; i++) {
+        for (var j = i + 1; j < fits.length && !merged; j++) {
+          var A = fits[i].pts, B = fits[j].pts;
+          var a0 = A[0], a1 = A[2 * M - 2], b0 = B[0], b1 = B[2 * M - 2];
+          var lo = Math.max(a0, b0), hi = Math.min(a1, b1);
+          if (hi - lo < 0.5 * Math.min(a1 - a0, b1 - b0)) continue;
+          var d = 0;
+          for (var k = 0; k < 12; k++) {
+            var x = lo + ((k + 0.5) / 12) * (hi - lo);
+            d += Math.abs(yAt(A, x) - yAt(B, x));
+          }
+          if (d / 12 > lim) continue;
+          var x0 = Math.min(a0, b0), x1 = Math.max(a1, b1), out = new Float32Array(M * 2);
+          var wa = fits[i].n, wb = fits[j].n;
+          for (k = 0; k < M; k++) {
+            var xx = x0 + (k / (M - 1)) * (x1 - x0), inA = xx >= a0 && xx <= a1, inB = xx >= b0 && xx <= b1;
+            out[2 * k] = xx;
+            out[2 * k + 1] = inA && inB ? (yAt(A, xx) * wa + yAt(B, xx) * wb) / (wa + wb) : inA ? yAt(A, xx) : yAt(B, xx);
+          }
+          fits[i] = { pts: out, n: wa + wb };
+          fits.splice(j, 1);
+          merged = true;
+        }
+      }
+    }
+    return fits.map(function (f) { return { pts: f.pts, s: arc(f.pts, aspect), n: f.n }; });
+  }
+
+  K.buildRibbons = function (strokes, sel, getPaint, aspect, cssH) {
     var rank = K.rank(strokes, sel), info = {};
     rank.forEach(function (r) { info[r.id] = r; });
     var topId = rank.length ? rank[0].id : null;
-    var ribbons = [];
-    // чим більше стрічок, тим тьмяніша кожна (1–2 лінії — без змін)
-    var norm = Math.min(1, Math.sqrt(2 / Math.max(1, strokes.length)));
-    strokes.forEach(function (st, idx) {
-      var p = getPaint(st.p), r = info[st.p];
-      if (!p || !r) return;
-      var fit = K.fitStroke(st.pts, aspect);
-      var top = st.p === topId, a = r.amount;
-      var rnd = K.rand(1000 + idx * 7919);
-      ribbons.push({
-        pts: fit.pts, s: fit.s,
+    var groups = {}, order = [];
+    strokes.forEach(function (st) {
+      if (!getPaint(st.p) || !info[st.p]) return;
+      if (!groups[st.p]) { groups[st.p] = []; order.push(st.p); }
+      groups[st.p].push(K.fitStroke(st.pts, aspect));
+    });
+    var list = [];
+    order.forEach(function (id) {
+      mergeClose(groups[id], aspect, cssH).forEach(function (f) { list.push({ id: id, f: f }); });
+    });
+    // чим більше стрічок, тим тьмяніша кожна (1–2 стрічки — без змін)
+    var norm = Math.min(1, Math.sqrt(2 / Math.max(1, list.length)));
+    var ribbons = list.map(function (it, idx) {
+      var p = getPaint(it.id), r = info[it.id], top = it.id === topId, a = r.amount;
+      var rnd = K.rand(1000 + idx * 7919), extra = Math.min(2, it.f.n - 1);
+      return {
+        pts: it.f.pts, s: it.f.s,
         col: K.aurRgb(p),
-        height: top ? 0.4 : [0.25, 0.29, 0.33][a - 1],
-        intensity: (top ? 1.3 : [0.66, 0.8, 0.94][a - 1]) * K.lumComp(p) * norm,
+        height: (top ? 0.4 : [0.25, 0.29, 0.33][a - 1]) * (1 + 0.1 * extra),
+        intensity: (top ? 1.05 : [0.62, 0.74, 0.86][a - 1]) * K.lumComp(p) * norm * (1 + 0.2 * extra),
+        thick: (top ? 1.3 : 1) * (1 + 0.35 * extra),
         seed: rnd() * 10 + 1,
         speed: 0.65 + rnd() * 0.7,
-        // складки завіси: два центри вздовж стрічки, ширина, сила
-        fold: [0.22 + rnd() * 0.2, 0.58 + rnd() * 0.22, 0.045 + rnd() * 0.03, (0.012 + rnd() * 0.016) * (rnd() < 0.8 ? 1 : 0.3)],
-        top: top, paint: st.p
-      });
+        fold: [0.22 + rnd() * 0.2, 0.58 + rnd() * 0.22, 0.06 + rnd() * 0.03, (0.008 + rnd() * 0.01)],
+        top: top, paint: it.id
+      };
     });
     // найбільша фарба малюється останньою (зверху)
     ribbons.sort(function (a, b) { return (a.top ? 1 : 0) - (b.top ? 1 : 0); });
@@ -358,11 +419,10 @@
     var q1 = (u - f[0]) / f[2], q2 = (u - f[1]) / f[2];
     var fold = Math.exp(-q1 * q1) + 0.7 * Math.exp(-q2 * q2);
     y += f[3] * fold * (0.6 + 0.4 * Math.sin(t * 0.37 + sd * 4.0));
-    x += (f[3] * 0.9 * fold * Math.cos(t * 0.29 + sd)) / aspect;
     var taper = sstep(0, 0.18, u) * (1 - sstep(0.82, 1, u));
     var g = sstep(0, 1, grow);
-    var hm = 0.82 + 0.22 * Math.sin(s * 2.7 + t * 0.12 + sd) + 0.12 * Math.sin(s * 6.1 - t * 0.09 + sd * 2.0);
-    var h = r.height * (0.12 + 0.88 * g) * hm * (0.15 + 0.85 * taper);
+    var hm = 0.85 + 0.18 * Math.sin(s * 2.7 + t * 0.12 + sd) + 0.1 * Math.sin(s * 6.1 - t * 0.09 + sd * 2.0);
+    var h = r.height * (0.12 + 0.88 * g) * hm * (0.2 + 0.8 * taper);
     return [x, y, h, taper, fold];
   };
 })();

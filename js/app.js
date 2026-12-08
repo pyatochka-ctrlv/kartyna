@@ -342,7 +342,7 @@
 
   function rebuildRibbons() {
     if (!cssW) return;
-    var res = K.buildRibbons(S.strokes, S.sel, paint, cssW / cssH);
+    var res = K.buildRibbons(S.strokes, S.sel, paint, cssW / cssH, cssH);
     ribbons = res.ribbons; topId = res.topId; rankCache = res.rank;
     renderer.setRibbons(ribbons);
     if (grows.length !== ribbons.length) grows = ribbons.map(function () { return 1; });

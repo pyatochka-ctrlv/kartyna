@@ -108,23 +108,38 @@
     list.forEach(function (r) {
       var low = [Math.min(1, r.col[0] * 1.18), Math.min(1, r.col[1] * 1.18), Math.min(1, r.col[2] * 1.18)];
       // промінь: найяскравіший низ, далі насичений колір, що згасає вгору
-      var c = mk(8, 256), x = c.getContext('2d');
+      var c = mk(32, 256), x = c.getContext('2d');
       var lg = x.createLinearGradient(0, 256, 0, 0);
       lg.addColorStop(0, rgba(low, 1));
-      lg.addColorStop(0.1, rgba(r.col, 0.6));
-      lg.addColorStop(0.3, rgba(r.col, 0.32));
-      lg.addColorStop(0.65, rgba(r.col, 0.12));
+      lg.addColorStop(0.12, rgba(r.col, 0.75));
+      lg.addColorStop(0.4, rgba(r.col, 0.38));
+      lg.addColorStop(0.75, rgba(r.col, 0.12));
       lg.addColorStop(1, rgba(r.col, 0));
       x.fillStyle = lg;
-      x.fillRect(0, 0, 8, 256);
+      x.fillRect(0, 0, 32, 256);
+      // м'які боки, щоб сусідні промені зливались без смуг
+      var hg = x.createLinearGradient(0, 0, 32, 0);
+      hg.addColorStop(0, 'rgba(0,0,0,0)');
+      hg.addColorStop(0.5, 'rgba(0,0,0,1)');
+      hg.addColorStop(1, 'rgba(0,0,0,0)');
+      x.globalCompositeOperation = 'destination-in';
+      x.fillStyle = hg;
+      x.fillRect(0, 0, 32, 256);
       r.sprite = c;
       // коротке згасання під лінією
-      var d = mk(8, 32), y = d.getContext('2d');
+      var d = mk(32, 32), y = d.getContext('2d');
       var dg = y.createLinearGradient(0, 0, 0, 32);
       dg.addColorStop(0, rgba(low, 0.9));
       dg.addColorStop(1, rgba(low, 0));
       y.fillStyle = dg;
-      y.fillRect(0, 0, 8, 32);
+      y.fillRect(0, 0, 32, 32);
+      var hg2 = y.createLinearGradient(0, 0, 32, 0);
+      hg2.addColorStop(0, 'rgba(0,0,0,0)');
+      hg2.addColorStop(0.5, 'rgba(0,0,0,1)');
+      hg2.addColorStop(1, 'rgba(0,0,0,0)');
+      y.globalCompositeOperation = 'destination-in';
+      y.fillStyle = hg2;
+      y.fillRect(0, 0, 32, 32);
       r.below = d;
       for (var k = 0; k < 3; k++) avg[k] += r.col[k] * r.intensity;
       tot += r.intensity;
@@ -149,24 +164,24 @@
       var g = K.sstep(0, 1, g0), P = [];
       for (i = 0; i < M; i++) P.push(K.ribbonPoint(r, i, t, aspect, g0));
       var spacing = Math.abs((P[M - 1][0] - P[0][0]) * AW) / M * q.step;
-      var rw = Math.max(1.5, spacing * 1.5), st = t * r.speed;
+      var rw = Math.max(4, spacing * 4), st = t * r.speed, rayF = this.cssH / 60;
+      var thick = r.thick || 1;
       for (i = 0; i < M; i += q.step) {
         var u = i / (M - 1), s = r.s[i], pt = P[i];
         var rv = 1 - sstep(g0 * 0.62 - 0.08, g0 * 0.62 + 0.02, Math.abs(u - 0.5));
-        var ray = n11(s * 90 + st * 0.35, r.seed) * 0.55 + n11(s * 190 - st * 0.6 + r.seed * 3, r.seed) * 0.45;
-        ray = sstep(0.22, 0.9, ray); ray *= ray;
-        var lenMod = 0.65 + 0.7 * n11(s * 2.2 + st * 0.05 + r.seed * 5, r.seed);
-        var flick = 0.82 + 0.18 * Math.sin(t * 2.1 + Math.floor(s * 90 + st * 0.35) * 1.7);
-        var base = r.intensity * g * rv * pt[3] * lenMod * (1 + 0.6 * pt[4]);
+        // рідкі широкі м'які промені, яскравість не нижче 0.6
+        var ray = sstep(0.2, 0.95, n11(s * rayF + st * 0.16, r.seed) * 0.65 + n11(s * rayF * 0.43 - st * 0.1 + 3, r.seed) * 0.35);
+        var lenMod = 0.8 + 0.2 * n11(s * 2.2 + st * 0.05 + r.seed * 5, r.seed);
+        var base = r.intensity * g * rv * pt[3] * lenMod;
         if (base < 0.01) continue;
         var X = pt[0] * AW, Y = pt[1] * AH, h = pt[2] * AH;
-        var top = 0.35 + 0.65 * (n11(s * 14 + st * 0.15 + r.seed, r.seed) * 0.55 + ray * 0.45);
-        a.globalAlpha = Math.min(1, base * (0.12 + 0.75 * ray) * flick);
+        var top = 0.55 + 0.45 * ray;
+        a.globalAlpha = Math.min(1, base * (0.6 + 0.4 * ray) * 0.26);
         a.drawImage(r.sprite, X - rw / 2, Y - h * top, rw, h * top);
-        a.globalAlpha = Math.min(1, base * 0.35);
-        a.drawImage(r.sprite, X - rw, Y - h * 0.2, rw * 2, h * 0.2);
-        a.globalAlpha = Math.min(1, base * 0.4);
-        a.drawImage(r.below, X - rw, Y, rw * 2, 10 * cssPx);
+        a.globalAlpha = Math.min(1, base * 0.3);
+        a.drawImage(r.sprite, X - rw / 2, Y - h * 0.16 * thick, rw, h * 0.16 * thick);
+        a.globalAlpha = Math.min(1, base * 0.3);
+        a.drawImage(r.below, X - rw / 2, Y, rw, 18 * thick * cssPx);
       }
     }
     a.globalAlpha = 1;
@@ -190,7 +205,7 @@
     ctx.globalCompositeOperation = 'lighter';
     ctx.imageSmoothingEnabled = true;
     ctx.drawImage(A, 0, 0, W, H);
-    ctx.globalAlpha = 0.3;
+    ctx.globalAlpha = 0.55;
     ctx.drawImage(B, 0, 0, W, H);
     ctx.globalAlpha = 1;
     ctx.globalCompositeOperation = 'source-over';
